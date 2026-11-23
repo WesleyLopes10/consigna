@@ -1012,10 +1012,23 @@ function repairRows(answers) {
     const [currentName,minor,major] = checks[index];
     const name = answers.length < 19 ? ({0:'Porta esquerda',1:'Porta direita',4:'Capô e teto'}[index] || currentName) : currentName;
     const center = [0,minor,major,0][answer];
-    const painting = (index < 5 || [16,18].includes(index)) && answer === 1;
-    return {name,condition:options(index)[answer],pending:answer === 3,
-      low:painting ? 500 : Math.floor(center*.75/50)*50,
-      high:painting ? (index === 4 ? 1000 : 500) : Math.ceil(center*1.25/50)*50};
+    const damaged = answer === 1 || answer === 2;
+    const painting = [0,1,2,3,4,16,18].includes(index) && damaged;
+    const row = {name,condition:options(index)[answer],pending:answer === 3,variable:false,
+      low:Math.floor(center*.75/50)*50,high:Math.ceil(center*1.25/50)*50};
+    if (painting) row.low = row.high = 600;
+    if (index === 5 && damaged) row.low = row.high = 1200;
+    if (index === 10 && damaged) {row.low=1000;row.high=2500;row.average=1500;row.display='R$ 1.000 a R$ 2.500 · média R$ 1.500';}
+    if (index === 11 && damaged) {row.low=row.high=1000;row.display='Média R$ 1.000 · pode variar';}
+    if (index === 13 && answer === 2) row.low = row.high = 1200;
+    if ([6,8,9].includes(index) && damaged) {
+      row.variable=true;row.low=row.high=0;row.display='Atenção: valor muito variável';
+    }
+    if (painting) row.display='R$ 600 por peça';
+    if (index === 5 && damaged) row.display='R$ 1.200 o par';
+    if (index === 13 && answer === 2) row.display='R$ 1.200';
+    row.average=row.average ?? (row.low+row.high)/2;
+    return row;
   });
 }
 function repairRange(low,high) {
@@ -1046,8 +1059,7 @@ async function repairPdf(report) {
   const text = (value,x,y,size = 11) =>
     'BT /F1 '+size+' Tf '+x+' '+y+' Td <'+hex(value)+'> Tj ET\n';
   const rows = report.inspectionMode === '3d' ? [] : repairRows(report.answers);
-  const low = rows.reduce((sum,row) => sum+row.low,0);
-  const high = rows.reduce((sum,row) => sum+row.high,0);
+  const average = rows.reduce((sum,row) => sum+row.average,0);
   let stream = '0.62 0.06 0.13 rg 36 738 523 66 re f\n1 1 1 rg\n';
   stream += text('AVALIA TOP',52,774,19)+text('Primeira avaliação',52,751,13);
   stream += '0.07 0.17 0.14 rg\n';
@@ -1067,7 +1079,8 @@ async function repairPdf(report) {
     ['motor','suspensao','cambio','freios'].forEach((key,index)=>{
       stream += text(names[key]+': '+choices[index][Number(report.mechanicalAnswers?.[key])||0],36,610-index*18,10);
     });
-    stream += text('Valores de reparo serão definidos pela equipe após a inspeção.',36,510,10);
+    stream += text('Atenção: motor, suspensão e câmbio têm custos muito variáveis.',36,510,10);
+    stream += text('Os valores serão definidos pela equipe após a inspeção.',36,495,10);
   }
   rows.forEach((row,index) => {
     const y = 576-index*23;
@@ -1076,10 +1089,12 @@ async function repairPdf(report) {
   if (report.inspectionMode !== '3d') {
     stream += '0.99 0.91 0.92 rg 36 600 523 61 re f\n0.07 0.17 0.14 rg\n';
     stream += text('VALOR MÉDIO ESTIMADO DOS REPAROS',48,644,11);
-    stream += text(money.format((low+high)/2),48,617,23);
+    stream += text(money.format(average),48,617,23);
     const bottom = 576-rows.length*23-12;
-    stream += text('Valores indicativos. Itens a conferir ficam fora do total.',36,bottom-46,10);
-    stream += text('O custo final depende da inspeção e do orçamento da oficina.',36,bottom-62,10);
+    stream += text('Estimativas: lataria R$ 600 por peça; tapeçaria ruim R$ 1.200; pneus R$ 1.200 o par.',36,bottom-42,8);
+    stream += text('Para-brisa: média R$ 1.500 (varia de R$ 1.000 a R$ 2.500). Farol: média R$ 1.000, pode variar.',36,bottom-54,8);
+    stream += text('Motor, câmbio e suspensão têm custo muito variável e dependem da inspeção.',36,bottom-66,8);
+    stream += text('Valores indicativos; itens a conferir ficam fora do total. O custo final depende da oficina.',36,bottom-78,8);
   }
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -1120,7 +1135,7 @@ function purchaseCard(vehicle,rows) {
     const fipe = current.plateLookup?.data?.fipe || [];
     const market = current.usedMarketLookup?.plate === current.plate ? current.usedMarketLookup.data : null;
     const ads = market?.cars || [];
-    const repairs = rows.reduce((sum,row)=>sum+(row.low+row.high)/2,0);
+    const repairs = rows.reduce((sum,row)=>sum+row.average,0);
     const cards = await Promise.all(['Manual','Automático'].map(async kind => {
       const card = element('div',undefined,'market-card');
       card.append(element('h4',kind));
@@ -1216,11 +1231,11 @@ function showAssessment(vehicle,container) {
     indices.forEach(index => {
       const row = rows[index];
       if (!row) return;
-      total += (row.low+row.high)/2;
+      total += row.average;
       const item = element('li');
       item.append(element('strong',row.name),
         element('span',row.condition),
-        element('span',row.pending ? 'Conferir' : repairRange(row.low,row.high),'assessment-cost'));
+        element('span',row.pending ? 'Conferir' : (row.display || repairRange(row.low,row.high)),'assessment-cost'));
       list.append(item);
     });
     if (list.childElementCount) panel.append(element('h4',title),list);
