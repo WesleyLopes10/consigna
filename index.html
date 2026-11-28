@@ -1444,6 +1444,7 @@ function usadoFacilSearchUrl(model,motor,year) {
 function comparableListings(vehicle,{standalone=false} = {}) {
   const defaults = usadoFacilFields(vehicle);
   const kind = vehicle.vehicleKind || '';
+  const searchKind = kind === 'Manual' ? 'mecanico' : kind;
   const panel = element('section',undefined,'assessment-panel used-market-panel');
   const heading = element('h3','Anúncios no Usado Fácil','used-market-heading');
   const logo = element('img');
@@ -1459,7 +1460,7 @@ function comparableListings(vehicle,{standalone=false} = {}) {
   Object.assign(searchLink,{target:'_blank',rel:'noopener noreferrer'});
   function updateSearchLink(query=model.value,motor=defaults.motor,year=defaults.year) {
     let searchModel = String(query || '').trim();
-    if (kind && searchModel && !searchModel.toLocaleLowerCase('pt-BR').endsWith(' '+kind.toLocaleLowerCase('pt-BR'))) searchModel += ' '+kind;
+    if (searchKind && searchModel && !searchModel.toLocaleLowerCase('pt-BR').endsWith(' '+searchKind.toLocaleLowerCase('pt-BR'))) searchModel += ' '+searchKind;
     searchLink.href = usadoFacilSearchUrl(searchModel,motor,year).href;
   }
   model.addEventListener('input',() => updateSearchLink());
@@ -1485,7 +1486,7 @@ function comparableListings(vehicle,{standalone=false} = {}) {
           status.textContent = 'Busca com os dados disponíveis. Ajuste o modelo se necessário.';
         }
       }
-      if (kind && !query.toLocaleLowerCase('pt-BR').endsWith(' '+kind.toLocaleLowerCase('pt-BR'))) query += ' '+kind;
+      if (searchKind && !query.toLocaleLowerCase('pt-BR').endsWith(' '+searchKind.toLocaleLowerCase('pt-BR'))) query += ' '+searchKind;
       updateSearchLink(query,defaults.motor,defaults.year);
       const response = await fetch('./api/usado-facil?'+new URLSearchParams({modelo:query,motorizacao:defaults.motor,ano:defaults.year,anoModelo:vehicle.year || ''}));
       if (response.status === 503) {
