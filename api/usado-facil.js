@@ -55,9 +55,13 @@ module.exports = async (req,res) => {
   if (modelYear && !/^\d{4}$/.test(modelYear)) return res.status(400).end();
   const filters = new URLSearchParams({veiculo:model.toUpperCase()});
   if (motor) filters.set('motorizacao',motor);
-  if (year) filters.set('anomin',year);
+  if (year) {
+    filters.set('anomin',year);
+    filters.set('anomax',year);
+  }
   if (hunter) {
     if (yearMin) filters.set('anomin',String(yearMin));
+    if (yearMax < 9999) filters.set('anomax',String(yearMax));
     if (city) filters.set('cidade',city);
     if (seller==='particular') filters.set('veiculo',model.toUpperCase()+' PARTICULAR');
   }
