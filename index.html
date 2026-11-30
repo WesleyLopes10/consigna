@@ -1417,12 +1417,6 @@ async function saveMarketLookup(vehicle,field,data) {
   vehicles = await readVehicles();
   return plateLookup;
 }
-async function normalizeVehicle(vehicle,motor) {
-  const raw = vehicle.plateLookup?.data?.model || vehicle.model;
-  const response = await fetch('./api/normalizar-veiculo?'+new URLSearchParams({modelo:raw,motorizacao:motor}),{signal:AbortSignal.timeout(12000)});
-  if (!response.ok) throw Error('IA indisponível');
-  return response.json();
-}
 function usadoFacilFields(vehicle) {
   const data = vehicle.plateLookup?.data;
   const raw = (data?.model || vehicle.model || '').trim();
@@ -1477,15 +1471,6 @@ function comparableListings(vehicle,{standalone=false} = {}) {
     status.textContent = 'Buscando anúncios…';
 
     try {
-      if (query === defaults.model) {
-        try {
-          const normalized = await normalizeVehicle(vehicle,defaults.motor);
-          query = model.value = defaults.model = normalized.model;
-          defaults.motor = normalized.motor;
-        } catch {
-          status.textContent = 'Busca com os dados disponíveis. Ajuste o modelo se necessário.';
-        }
-      }
       if (searchKind && !query.toLocaleLowerCase('pt-BR').endsWith(' '+searchKind.toLocaleLowerCase('pt-BR'))) query += ' '+searchKind;
       updateSearchLink(query,defaults.motor,defaults.year);
       const response = await fetch('./api/usado-facil?'+new URLSearchParams({modelo:query,motorizacao:defaults.motor,ano:defaults.year,anoModelo:vehicle.year || ''}));

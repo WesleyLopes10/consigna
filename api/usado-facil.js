@@ -44,7 +44,7 @@ module.exports = async (req,res) => {
   const seller = req.query.vendedor === 'particular' ? 'particular' : 'geral';
   if (hunter && (![yearMin,yearMax,priceMin,priceMax].every(Number.isFinite) || yearMin>yearMax || priceMin>priceMax || priceMin<0 || city.length>100)) return res.status(400).json({error:'Confira os filtros.'});
   const key = process.env.OPENAI_API_KEY;
-  if (hunter && !key) return res.status(503).json({error:'Configure OPENAI_API_KEY.'});
+  if (!key) return res.status(503).json({error:'Configure OPENAI_API_KEY para filtrar os resultados do Firecrawl.'});
   const crawlKey = process.env.FIRECRAWL_API_KEY;
   if (!crawlKey) return res.status(503).json({error:'Configure FIRECRAWL_API_KEY no servidor.'});
   const url = new URL('https://www.usadofacil.com.br/v6/resultado_busca.asp');
@@ -120,12 +120,15 @@ module.exports = async (req,res) => {
       return res.json({cars:candidates.filter((_,index)=>accepted.has(index)).map(({evidence,...car})=>car),searchUrl:url.href,aiValidated:true});
     }
     const sample = distinct.filter(car => !modelYear || car.modelYear === modelYear).slice(0,15);
+    if (!sample.length) return res.status(200).json({cars:[],stats:null,searchUrl:url.href,aiValidated:true});
     const approved = await approvedCodes(key,model,motor,modelYear,sample);
-    const prices = sample.filter((_,index)=>approved?.has(index)).map(car=>car.amount);
+    if (approved === null) return res.status(502).json({error:'Não foi possível filtrar os anúncios encontrados pelo Firecrawl. Tente novamente.'});
+    const matching = sample.filter((_,index)=>approved.has(index));
+    const prices = matching.map(car=>car.amount);
     const stats = prices.length ? {min:Math.min(...prices),max:Math.max(...prices),
       mean:prices.reduce((sum,price)=>sum+price,0)/prices.length,count:prices.length} : null;
-    if (approved !== null) res.setHeader('Cache-Control','s-maxage=300');
-    return res.status(200).json({cars:distinct.slice(0,3),stats,searchUrl:url.href,aiValidated:approved !== null});
+    res.setHeader('Cache-Control','s-maxage=300');
+    return res.status(200).json({cars:matching.slice(0,3),stats,searchUrl:url.href,aiValidated:true});
   } catch (error) {
     const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError';
     return res.status(timedOut ? 504 : 502).json({error:timedOut ? stage+' excedeu o tempo limite da consulta.' : 'Não foi possível concluir a etapa '+stage+'.'});
